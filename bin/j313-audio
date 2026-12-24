@@ -10,23 +10,22 @@ WP_CONF="${HOME}/.config/wireplumber/wireplumber.conf.d/99-z-j313-enhanced.conf"
 
 ENHANCED_NODE="audio_effect.j313-enhanced"
 STOCK_NODE="audio_effect.j313-convolver"
-CYCLE_ORDER=(macos spatial bass vocal night)
+CYCLE_ORDER=(macos bass vocal night)
 
 usage() {
     cat <<'EOF'
 Usage: j313-audio <command> [args]
 
 Commands:
-  status                    Show active preset, default sink, volumes, XTC state, links, and speakersafetyd
+  status                    Show active preset, default sink, volumes, links, and speakersafetyd
   list                      List all available presets with descriptions
   preset <name> [--quiet]   Switch preset instantly (zero-restart via PipeWire live params)
-  cycle [--quiet]           Cycle through macos -> spatial -> bass -> vocal -> night (great for hotkeys)
+  cycle [--quiet]           Cycle through macos -> bass -> vocal -> night (great for hotkeys)
   tune [options]            Adjust DSP live while audio is playing (zero-restart):
                               --bass <dB>      (-4 to +4) Warmth & bankstown harmonic drive
                               --vocal <dB>     (-4 to +4) Vocal clarity (1.25 kHz & 2.8 kHz)
                               --treble <dB>    (-4 to +4) Silky top-end air (11.5-12 kHz)
                               --width <val>    (0.8 to 1.9) Stereo Side gain
-                              --xtc <0..45>    Acoustic Crosstalk Cancellation % (0 = off, 30 = spatial)
                               --save [name]    Save current tuned params as a persistent preset (default: custom)
                               --reset          Reset live tweaks back to current preset defaults
   enhanced                  Switch default audio output to Enhanced speakers
@@ -160,6 +159,14 @@ PY
     pw-cli s "$node_id" Props "$spa_payload" >/dev/null 2> >(grep -vE '^remote [0-9]+: error.*(no global|unknown resource)' >&2 || true)
 }
 
+has_clean_linear_graph() {
+    local params_json
+    params_json="$(get_node_params_json "$ENHANCED_NODE")"
+    grep -q '"gott:drywet"' <<< "$params_json" \
+        && grep -q '"final_lim:th"' <<< "$params_json" \
+        && ! grep -q '"xtc_mix_l:Gain 2"' <<< "$params_json"
+}
+
 current_preset_name() {
     if [[ -f "$ACTIVE_NAME_FILE" ]]; then
         cat "$ACTIVE_NAME_FILE"
@@ -198,12 +205,10 @@ cmd_status() {
     echo "Active Preset   : ${preset}"
     echo "Default Sink    : ${def_sink:-unknown}"
     if [[ -n "$enh_id" ]]; then
-        local enh_params ell_str xtc_str
+        local enh_params ell_str
         enh_params="$(get_node_params_json "$ENHANCED_NODE")"
         ell_str="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); v=d.get("ell:volume"); print(f"{v:.2f} dB" if v is not None else "n/a")' "$enh_params")"
-        xtc_str="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); g=d.get("xtc_mix_l:Gain 2", None); print(f"{int(round(g*100))}% (ON)" if g and g>0.001 else ("OFF" if g is not None else "legacy-graph"))' "$enh_params")"
         echo "Enhanced Volume : $(wpctl get-volume "$enh_id" 2>/dev/null || echo n/a) | ell=${ell_str} (id ${enh_id})"
-        echo "Spatial XTC     : ${xtc_str}"
     else
         echo "Enhanced Sink   : not loaded"
     fi
@@ -250,13 +255,13 @@ cmd_preset() {
     params_json="$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])).get("params",{})))' "$preset_file")"
     enh_id="$(get_node_id "$ENHANCED_NODE")"
 
-    # Zero-restart live switch if unified graph is already loaded
-    if [[ -n "$enh_id" ]] && get_node_params_json "$ENHANCED_NODE" | grep -q '"xtc_mix_l:Gain 2"'; then
+    # Zero-restart live switch if the clean 7-node linear graph is already loaded
+    if [[ -n "$enh_id" ]] && has_clean_linear_graph; then
         apply_live_params "$enh_id" "$params_json"
         wpctl set-default "$enh_id"
         mode="instant (zero-restart)"
     else
-        echo "Activating unified DSP graph (one-time WirePlumber reload)..."
+        echo "Activating 7-node linear DSP graph (one-time WirePlumber reload)..."
         reload_wireplumber
         enh_id="$(get_node_id "$ENHANCED_NODE")"
         if [[ -n "$enh_id" ]]; then
@@ -291,14 +296,13 @@ cmd_cycle() {
 }
 
 cmd_tune() {
-    local bass="" vocal="" treble="" width="" xtc="" save_name="" do_save="0" do_reset="0"
+    local bass="" vocal="" treble="" width="" save_name="" do_save="0" do_reset="0"
     while (( $# > 0 )); do
         case "$1" in
             --bass)   bass="${2:-}"; shift ;;
             --vocal)  vocal="${2:-}"; shift ;;
             --treble) treble="${2:-}"; shift ;;
             --width)  width="${2:-}"; shift ;;
-            --xtc)    xtc="${2:-}"; shift ;;
             --reset)  do_reset="1" ;;
             --save)
                 do_save="1"
@@ -324,8 +328,8 @@ cmd_tune() {
 
     local enh_id
     enh_id="$(get_node_id "$ENHANCED_NODE")"
-    if [[ -z "$enh_id" ]] || ! get_node_params_json "$ENHANCED_NODE" | grep -q '"xtc_mix_l:Gain 2"'; then
-        echo "Error: Unified Enhanced sink is not active. Run 'j313-audio preset macos' first." >&2
+    if [[ -z "$enh_id" ]] || ! has_clean_linear_graph; then
+        echo "Error: Enhanced sink is not active. Run 'j313-audio preset macos' first." >&2
         exit 1
     fi
 
@@ -335,14 +339,13 @@ cmd_tune() {
     local live_params out_json
     live_params="$(get_node_params_json "$ENHANCED_NODE")"
 
-    out_json="$(python3 - "$preset_file" "$live_params" "$bass" "$vocal" "$treble" "$width" "$xtc" <<'PY'
-import json, math, sys
+    out_json="$(python3 - "$preset_file" "$live_params" "$bass" "$vocal" "$treble" "$width" <<'PY'
+import json, sys
 
-preset_path, live_str, bass_s, vocal_s, treble_s, width_s, xtc_s = sys.argv[1:8]
+preset_path, live_str, bass_s, vocal_s, treble_s, width_s = sys.argv[1:7]
 base_params = dict(json.load(open(preset_path)).get("params", {}))
 live = json.loads(live_str)
 
-# Start from currently active live values for all preset keys so multiple tune calls compose cleanly
 merged = {}
 for k, v in base_params.items():
     merged[k] = live.get(k, v)
@@ -357,7 +360,6 @@ updates = {}
 
 if bass_s != "":
     db = clamp(float(bass_s), -4.0, 4.0)
-    # Apply relative to preset baseline
     merged["ms_eq:gm_0"] = round(clamp(base_params["ms_eq:gm_0"] * db_to_lin(db), 0.70, 1.85), 4)
     merged["bassex:amt"] = round(clamp(base_params["bassex:amt"] + db * 0.10, 1.0, 2.0), 3)
     updates["ms_eq:gm_0"] = merged["ms_eq:gm_0"]
@@ -384,21 +386,6 @@ if width_s != "":
     merged["ms_eq:gain_s"] = w
     updates["ms_eq:gain_s"] = w
 
-if xtc_s != "":
-    pct = clamp(float(xtc_s), 0.0, 45.0)
-    g2 = round(pct / 100.0, 3)
-    # Compensate direct gain gently so loudness stays consistent when XTC increases
-    g1 = round(1.0 - (g2 * 0.33), 3) if g2 > 0 else 1.0
-    merged["xtc_mix_l:Gain 1"] = g1
-    merged["xtc_mix_l:Gain 2"] = g2
-    merged["xtc_mix_r:Gain 1"] = g1
-    merged["xtc_mix_r:Gain 2"] = g2
-    updates["xtc_mix_l:Gain 1"] = g1
-    updates["xtc_mix_l:Gain 2"] = g2
-    updates["xtc_mix_r:Gain 1"] = g1
-    updates["xtc_mix_r:Gain 2"] = g2
-
-# Always enforce conservative guardrails
 merged["bassex:final_hp"] = max(200.0, float(merged.get("bassex:final_hp", 200.0)))
 
 print(json.dumps({"updates": updates, "merged": merged}))

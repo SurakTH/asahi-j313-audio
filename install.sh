@@ -19,7 +19,7 @@ while (( $# > 0 )); do
         -y|--yes) AUTO_YES="1" ;;
         -h|--help)
             echo "Usage: ./install.sh [preset] [-y|--yes]"
-            echo "Presets: macos (default), spatial, night, bass, vocal"
+            echo "Presets: macos (default), bass, vocal, night"
             exit 0
             ;;
         *) PRESET="$1" ;;
@@ -58,7 +58,7 @@ if [[ ! -d /usr/lib64/lv2/bankstown.lv2 && ! -d /usr/lib/lv2/bankstown.lv2 ]]; t
 fi
 
 if [[ ! -f "${REPO_DIR}/presets/${PRESET}.json" ]]; then
-    echo "Error: Unknown preset '${PRESET}'. Available: macos, spatial, night, bass, vocal" >&2
+    echo "Error: Unknown preset '${PRESET}'. Available: macos, bass, vocal, night" >&2
     exit 1
 fi
 
@@ -95,6 +95,7 @@ fi
 
 # 4. Install unified graph, presets, CLI, and user WirePlumber config (zero system files touched)
 mkdir -p "$PRESET_DST" "$WP_CONF_DIR" "$BIN_DIR"
+rm -f "${PRESET_DST}/spatial.json"
 cp -f "${REPO_DIR}/graph/base.json" "$BASE_DST"
 cp -f "${REPO_DIR}/presets/"*.json "$PRESET_DST/"
 install -m 0755 "${REPO_DIR}/bin/j313-audio" "$CLI_DST"
@@ -118,6 +119,6 @@ fi
 
 echo ""
 echo "Done! Tip: start listening at 30-40% volume first. Switch presets instantly with:"
-echo "  j313-audio preset <macos|spatial|night|bass|vocal>"
-echo "  j313-audio tune --xtc 30 --bass +1"
+echo "  j313-audio preset <macos|bass|vocal|night>"
+echo "  j313-audio tune --bass +1 --width 1.6"
 echo "  j313-audio cycle"

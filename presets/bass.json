@@ -22,11 +22,6 @@
         "ms_eq:fs_2": 6200.0, "ms_eq:gs_2": 0.708,
         "ms_eq:fs_3": 12000.0, "ms_eq:gs_3": 1.20,
 
-        "xtc_mix_l:Gain 1": 1.0,
-        "xtc_mix_l:Gain 2": 0.0,
-        "xtc_mix_r:Gain 1": 1.0,
-        "xtc_mix_r:Gain 2": 0.0,
-
         "bassex:amt": 1.90,
         "bassex:sat_second": 1.55,
         "bassex:sat_third": 1.95,

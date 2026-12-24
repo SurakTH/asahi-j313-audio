@@ -78,90 +78,6 @@
                 }
             },
             {
-                "type": "builtin",
-                "label": "bq_highpass",
-                "name": "xtc_hp_l",
-                "control": {
-                    "Freq": 350.0,
-                    "Q": 0.707
-                }
-            },
-            {
-                "type": "builtin",
-                "label": "bq_lowpass",
-                "name": "xtc_lp_l",
-                "control": {
-                    "Freq": 4500.0,
-                    "Q": 0.707
-                }
-            },
-            {
-                "type": "lv2",
-                "plugin": "http://lsp-plug.in/plugins/lv2/comp_delay_mono",
-                "name": "xtc_del_l",
-                "control": {
-                    "enabled": 1,
-                    "mode": 2,
-                    "ramp": 1,
-                    "time": 0.12,
-                    "dry": 0.0,
-                    "wet": 1.0,
-                    "drywet": 100.0,
-                    "phase": 1
-                }
-            },
-            {
-                "type": "builtin",
-                "label": "bq_highpass",
-                "name": "xtc_hp_r",
-                "control": {
-                    "Freq": 350.0,
-                    "Q": 0.707
-                }
-            },
-            {
-                "type": "builtin",
-                "label": "bq_lowpass",
-                "name": "xtc_lp_r",
-                "control": {
-                    "Freq": 4500.0,
-                    "Q": 0.707
-                }
-            },
-            {
-                "type": "lv2",
-                "plugin": "http://lsp-plug.in/plugins/lv2/comp_delay_mono",
-                "name": "xtc_del_r",
-                "control": {
-                    "enabled": 1,
-                    "mode": 2,
-                    "ramp": 1,
-                    "time": 0.12,
-                    "dry": 0.0,
-                    "wet": 1.0,
-                    "drywet": 100.0,
-                    "phase": 1
-                }
-            },
-            {
-                "type": "builtin",
-                "label": "mixer",
-                "name": "xtc_mix_l",
-                "control": {
-                    "Gain 1": 1.0,
-                    "Gain 2": 0.0
-                }
-            },
-            {
-                "type": "builtin",
-                "label": "mixer",
-                "name": "xtc_mix_r",
-                "control": {
-                    "Gain 1": 1.0,
-                    "Gain 2": 0.0
-                }
-            },
-            {
                 "type": "lv2",
                 "plugin": "https://chadmed.au/bankstown",
                 "name": "bassex",
@@ -274,23 +190,8 @@
         "links": [
             {"output": "gott:out_l", "input": "ms_eq:in_l"},
             {"output": "gott:out_r", "input": "ms_eq:in_r"},
-
-            {"output": "ms_eq:out_l", "input": "xtc_mix_l:In 1"},
-            {"output": "ms_eq:out_r", "input": "xtc_mix_r:In 1"},
-
-            {"output": "ms_eq:out_l", "input": "xtc_hp_l:In"},
-            {"output": "xtc_hp_l:Out", "input": "xtc_lp_l:In"},
-            {"output": "xtc_lp_l:Out", "input": "xtc_del_l:in"},
-            {"output": "xtc_del_l:out", "input": "xtc_mix_r:In 2"},
-
-            {"output": "ms_eq:out_r", "input": "xtc_hp_r:In"},
-            {"output": "xtc_hp_r:Out", "input": "xtc_lp_r:In"},
-            {"output": "xtc_lp_r:Out", "input": "xtc_del_r:in"},
-            {"output": "xtc_del_r:out", "input": "xtc_mix_l:In 2"},
-
-            {"output": "xtc_mix_l:Out", "input": "bassex:in_l"},
-            {"output": "xtc_mix_r:Out", "input": "bassex:in_r"},
-
+            {"output": "ms_eq:out_l", "input": "bassex:in_l"},
+            {"output": "ms_eq:out_r", "input": "bassex:in_r"},
             {"output": "bassex:out_l", "input": "ell:in"},
             {"output": "bassex:out_r", "input": "elr:in"},
             {"output": "ell:out", "input": "convL:In"},

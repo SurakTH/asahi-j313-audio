@@ -22,26 +22,25 @@ Stock `asahi-audio` on the M1 MacBook Air (`j313`) intentionally targets a conse
 - Narrow dual-mono stereo image and flat dynamics
 - Measured midrange dips in the raw FIR (`-3.8 dB @ 1 kHz`, `-2.2 dB @ 3 kHz`, `-4.3 dB @ 6 kHz`)
 
-`asahi-j313-audio` adds a **parallel, user-space PipeWire DSP sink** (`MacBook Air J313 Speakers (Enhanced)`) alongside untouched stock `asahi-audio` using **only LV2 plugins already shipped with Fedora Asahi Remix** (`lsp-plugins-lv2` + `lv2-bankstown`) — **0 extra packages**, **0 system file edits**, and **clean survival across Fedora Asahi updates**.
+`asahi-j313-audio` adds a **clean 7-stage linear PipeWire DSP sink** (`MacBook Air J313 Speakers (Enhanced)`) alongside untouched stock `asahi-audio` using **only LV2 plugins already shipped with Fedora Asahi Remix** (`lsp-plugins-lv2` + `lv2-bankstown`) — **0 extra packages**, **0 system file edits**, and **clean survival across Fedora Asahi updates**.
 
 ---
 
 ## Features
 
-- **Zero-Restart Live Preset Switching (<30 ms)**: All 5 presets share one unified PipeWire filter-chain graph (`graph/base.json`) and switch instantly via `pw-cli set-param` with zero audio dropout.
-- **Live Real-Time Tuning (`j313-audio tune`)**: Tweak `--bass`, `--vocal`, `--treble`, `--width`, and `--xtc` while music is playing and `--save` your own custom preset.
-- **5 Built-In Presets**:
+- **Zero-Restart Live Preset Switching (<30 ms)**: All 4 presets share one simple, linear PipeWire filter-chain graph (`graph/base.json`) and switch instantly via `pw-cli set-param` with zero audio dropout.
+- **Live Real-Time Tuning (`j313-audio tune`)**: Tweak `--bass`, `--vocal`, `--treble`, and `--width` while music is playing and `--save` your own custom preset.
+- **4 Built-In Presets**:
 
-| Preset | Character | XTC (3D Width) | Best For |
-| :--- | :--- | :---: | :--- |
-| **`macos`** *(default)* | Balanced, lively 40% parallel dynamics, upfront vocals, surgical `6.2 kHz` de-harsh, silky `11.5–12 kHz` air | Off (0%) | Everyday all-rounder (music, YouTube, web) |
-| **`spatial`** | `macos` base + band-limited Acoustic Crosstalk Cancellation (`0.12 ms`, `350–4500 Hz`) | **On (30%)** | Wider-than-chassis soundstage for music & movies |
-| **`night`** | Tighter 72% dynamic leveling, clear dialogue, tamed bass & sudden loud peaks | Off (0%) | Late-night movies & YouTube at 25–35% volume |
-| **`bass`** | Deeper psychoacoustic bass harmonics (`200 Hz` HPF preserved) & wider stereo | Off (0%) | EDM, hip-hop, pop, action movies |
-| **`vocal`** | Extra-forward, crisp centered speech with reduced lower-mid mud | Off (0%) | Podcasts, lectures, YouTube commentary, calls |
+| Preset | Character | Best For |
+| :--- | :--- | :--- |
+| **`macos`** *(default)* | Balanced, lively 40% parallel dynamics, upfront vocals, wide M/S stage, surgical `6.2 kHz` de-harsh, silky `11.5–12 kHz` air | Everyday all-rounder (music, YouTube, web) |
+| **`bass`** | Deeper psychoacoustic bass harmonics (`200 Hz` HPF preserved) & wider stereo | EDM, hip-hop, pop, action movies |
+| **`vocal`** | Extra-forward, crisp centered speech with reduced lower-mid mud | Podcasts, lectures, YouTube commentary, calls |
+| **`night`** | Tighter 72% dynamic leveling, clear dialogue, tamed bass & sudden loud peaks | Late-night movies & YouTube at 25–35% volume |
 
 - **1-Click Fallback & Auto Headphone Switching**: Stock `MacBook Air J313 Speakers` remains selectable right next to `Enhanced` in GNOME/KDE sound menus, and headphones/Bluetooth auto-switch without any speaker DSP (`priority.session: 900` vs. Headphones `1009`).
-- **Keyboard Shortcut Friendly**: `j313-audio cycle` rotates through all 5 presets instantaneously with a GNOME `notify-send` toast.
+- **Keyboard Shortcut Friendly**: `j313-audio cycle` rotates through all 4 presets instantaneously with a GNOME `notify-send` toast.
 
 ---
 
@@ -51,13 +50,11 @@ Stock `asahi-audio` on the M1 MacBook Air (`j313`) intentionally targets a conse
 flowchart LR
     Apps["Apps"] --> GOTT["1. gott_compressor_stereo\n3-Band Parallel Dynamics"]
     GOTT --> EQ["2. para_equalizer_x16_ms\nM/S EQ, Mono Bass <230Hz, 6.2kHz De-Harsh, Air"]
-    EQ --> Mix["3. XTC Mix (L/R)\nGain 1 = Direct, Gain 2 = 0.0 (OFF) or 0.30 (Spatial)"]
-    EQ -. "Crossfeed (350–4500 Hz)\n0.12ms comp_delay_mono (phase=1, ramp=1)" .-> Mix
-    Mix --> Bass["4. bassex (bankstown)\nPsychoacoustic Bass + 200Hz HPF"]
-    Bass --> Vol["5. loud_comp_mono (L/R)\nISO 226-2023 Volume (-34..0 dB)"]
-    Vol --> Conv["6. convL / convR\nSystem /usr/share/asahi-audio/j313/*.wav (gain=1.0)"]
-    Conv --> BP["7. woofer_bp\n<220 Hz Excursion Guard (al_0=0.65, cr_0=2.5)"]
-    BP --> Lim["8. final_lim\nLookahead Brickwall -1.0 dBFS (boost=0)"]
+    EQ --> Bass["3. bassex (bankstown)\nPsychoacoustic Bass + 200Hz HPF"]
+    Bass --> Vol["4. loud_comp_mono (L/R)\nISO 226-2023 Volume (-34..0 dB)"]
+    Vol --> Conv["5. convL / convR\nSystem /usr/share/asahi-audio/j313/*.wav (gain=1.0)"]
+    Conv --> BP["6. woofer_bp\n<220 Hz Excursion Guard (al_0=0.65, cr_0=2.5)"]
+    BP --> Lim["7. final_lim\nLookahead Brickwall -1.0 dBFS (boost=0)"]
     Lim --> Raw["RawSpeakers + speakersafetyd (1.08 W / 120°C)"]
 ```
 
@@ -70,7 +67,7 @@ Rather than promising safety blindly, here are the exact engineering guardrails 
 | Mechanism | Stock `asahi-audio` 4.1 (`j313`) | `asahi-j313-audio` | Notes |
 | :--- | :--- | :--- | :--- |
 | **Thermal protection (`speakersafetyd`)** | Hardware V/I sense (`1.08 W` / `120°C` coil limit, ducks amp down to `-11.79 dB`) | **Untouched & required** | Runs below PipeWire at ALSA/hardware layer |
-| **Sub-200 Hz excursion HPF (`bassex:final_hp`)** | `200.0 Hz` | **`200.0 Hz` strictly enforced** (checked by CI) | Placed *downstream* of GOTT, EQ, and XTC so no sub-200 Hz boost leaks past |
+| **Sub-200 Hz excursion HPF (`bassex:final_hp`)** | `200.0 Hz` | **`200.0 Hz` strictly enforced** (checked by CI) | Placed *downstream* of GOTT and EQ so no sub-200 Hz boost leaks past |
 | **FIR Convolver gain (`convL`/`convR`)** | `1.0` | **`1.0`** | Uses system `/usr/share/asahi-audio/j313/{44,48,96,192}.wav` directly |
 | **Max volume ceiling (`capture.volumes`)** | `0.0 dB` (range `-47.5..0.0 dB`) | **`0.0 dB`** (range `-34.0..0.0 dB`) | Louder at 50–70% slider; identical `0.0 dB` ceiling at 100% |
 | **Low-freq excursion guard (`woofer_bp`)** | `<200 Hz`, `al_0 = 0.725`, `cr_0 = 1.75` | **`<220 Hz`, `al_0 = 0.65`, `cr_0 = 2.5`** | Tighter low-band threshold & ratio than stock |
@@ -90,7 +87,7 @@ for o in json.load(sys.stdin):
     if o.get('info',{}).get('props',{}).get('node.name') == 'audio_effect.j313-enhanced':
         p = o['info']['params']['Props'][1]['params']
         d = dict(zip(p[0::2], p[1::2]))
-        for k in ['bassex:final_hp','woofer_bp:sf_1','woofer_bp:al_0','woofer_bp:cr_0','final_lim:th','final_lim:boost','xtc_mix_l:Gain 2']:
+        for k in ['bassex:final_hp','woofer_bp:sf_1','woofer_bp:al_0','woofer_bp:cr_0','final_lim:th','final_lim:boost']:
             print(f'{k:20s} = {d.get(k)}')
 "
 ```
@@ -115,7 +112,7 @@ cd asahi-j313-audio
 You will be shown the hardware disclaimer and asked to confirm (`[y/N]`). To specify a preset or skip the prompt in automated setups:
 
 ```bash
-./install.sh spatial --yes
+./install.sh macos --yes
 ```
 
 ---
@@ -126,18 +123,16 @@ You will be shown the hardware disclaimer and asked to confirm (`[y/N]`). To spe
 ```bash
 j313-audio list            # List all presets
 j313-audio preset macos    # Balanced macOS-like default
-j313-audio preset spatial  # 3D wide soundstage (band-limited XTC)
-j313-audio preset night    # Late-night movie & YouTube leveling
 j313-audio preset bass     # Punchier bass & wider stage
 j313-audio preset vocal    # Crisp centered speech
+j313-audio preset night    # Late-night movie & YouTube leveling
 j313-audio cycle           # Cycle through presets with GNOME toast notification
 ```
 
 ### Live Real-Time Tuning (While Music Plays)
 ```bash
-j313-audio tune --xtc 25 --bass +1.5          # Adjust live with zero audio interruption
+j313-audio tune --bass +1.5 --width 1.6       # Adjust live with zero audio interruption
 j313-audio tune --vocal +1 --treble -1        # Fine-tune vocals & air live
-j313-audio tune --width 1.6                   # Adjust stereo width (0.8 - 1.9)
 j313-audio tune --save myprofile              # Save live settings as a persistent preset
 j313-audio tune --reset                       # Revert live tweaks back to preset defaults
 ```
@@ -145,14 +140,14 @@ j313-audio tune --reset                       # Revert live tweaks back to prese
 ### Bind a GNOME Keyboard Shortcut (Optional)
 In **GNOME Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts**, add:
 - **Name:** `Cycle J313 Audio Preset`
-- **Command:** `/home/<your-user>/.local/bin/j313-audio cycle`
+- **Command:** `j313-audio cycle` *(or full path `~/.local/bin/j313-audio cycle`)*
 - **Shortcut:** e.g. `Super + F12`
 
 ### Stock A/B Compare & Uninstall
 ```bash
 j313-audio stock           # Switch to stock Asahi speakers
 j313-audio enhanced        # Switch back to Enhanced speakers
-j313-audio status          # Show active preset, volumes, XTC state, links, and speakersafetyd
+j313-audio status          # Show active preset, volumes, links, and speakersafetyd
 ./uninstall.sh             # Remove CLI & WirePlumber config, restore stock Asahi audio
 ./uninstall.sh --purge     # Also delete ~/.config/j313-audio
 ```
