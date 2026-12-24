@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PRESET_DIR="${HOME}/.config/j313-audio/presets"
+ACTIVE_JSON="${HOME}/.config/j313-audio/active.json"
+WP_CONF="${HOME}/.config/wireplumber/wireplumber.conf.d/99-z-j313-enhanced.conf"
+
+ENHANCED_NODE="audio_effect.j313-enhanced"
+STOCK_NODE="audio_effect.j313-convolver"
+
+usage() {
+    cat <<'EOF'
+Usage: j313-audio <command> [args]
+
+Commands:
+  status                    Show active preset, default sink, volumes, ell dB, links, and speakersafetyd
+  preset <macos|bass|vocal> Switch Enhanced speaker preset and reload WirePlumber
+  enhanced                  Switch default audio output to Enhanced speakers
+  stock                     Switch default audio output to stock Asahi speakers
+  uninstall                 Remove user WirePlumber config and restore 100% stock Asahi audio
+EOF
+}
+
+get_node_id() {
+    local target="$1"
+    pw-dump 2>/dev/null | python3 -c '
+import json, sys
+target = sys.argv[1]
+for obj in json.load(sys.stdin):
+    if obj.get("type") == "PipeWire:Interface:Node":
+        props = obj.get("info", {}).get("props", {})
+        if props.get("node.name") == target:
+            print(obj["id"])
+            break
+' "$target"
+}
+
+get_ell_db() {
+    local target="$1"
+    pw-dump 2>/dev/null | python3 -c '
+import json, sys
+target = sys.argv[1]
+for obj in json.load(sys.stdin):
+    if obj.get("type") == "PipeWire:Interface:Node":
+        props = obj.get("info", {}).get("props", {})
+        if props.get("node.name") == target:
+            params = obj.get("info", {}).get("params", {}).get("Props", [])
+            if len(params) > 1 and "params" in params[1]:
+                p = params[1]["params"]
+                d = dict(zip(p[0::2], p[1::2]))
+                if "ell:volume" in d:
+                    val = d["ell:volume"]
+                    print(f"{val:.2f} dB")
+            break
+' "$target"
+}
+
+get_default_sink_name() {
+    pw-metadata -n default 0 default.audio.sink 2>/dev/null | python3 -c '
+import json, re, sys
+txt = sys.stdin.read()
+m = re.search(r"value:'"'"'(.*?)'"'"'", txt)
+if m:
+    try:
+        print(json.loads(m.group(1)).get("name", ""))
+    except Exception:
+        pass
+'
+}
+
+wait_for_node() {
+    local target="$1"
+    local tries=30
+    while (( tries > 0 )); do
+        local id
+        id="$(get_node_id "$target")"
+        if [[ -n "$id" ]]; then
+            echo "$id"
+            return 0
+        fi
+        sleep 0.2
+        ((tries--))
+    done
+    return 1
+}
+
+reload_audio() {
+    systemctl --user restart wireplumber
+    wait_for_node "$STOCK_NODE" >/dev/null || true
+    if [[ -e "$WP_CONF" && -e "$ACTIVE_JSON" ]]; then
+        wait_for_node "$ENHANCED_NODE" >/dev/null || true
+    fi
+    sleep 0.5
+}
+
+cmd_status() {
+    local preset="not installed"
+    if [[ -L "$ACTIVE_JSON" ]]; then
+        preset="$(basename "$(readlink -f "$ACTIVE_JSON")" .json)"
+    elif [[ -f "$ACTIVE_JSON" ]]; then
+        preset="custom"
+    fi
+
+    local def_sink enh_id stock_id
+    def_sink="$(get_default_sink_name)"
+    enh_id="$(get_node_id "$ENHANCED_NODE")"
+    stock_id="$(get_node_id "$STOCK_NODE")"
+
+    echo "=== MacBook Air M1 (j313) Audio Status ==="
+    echo "Active Preset   : ${preset}"
+    echo "Default Sink    : ${def_sink:-unknown}"
+    if [[ -n "$enh_id" ]]; then
+        echo "Enhanced Volume : $(wpctl get-volume "$enh_id" 2>/dev/null || echo n/a) | ell=$(get_ell_db "$ENHANCED_NODE") (id ${enh_id})"
+    else
+        echo "Enhanced Sink   : not loaded"
+    fi
+    if [[ -n "$stock_id" ]]; then
+        echo "Stock Volume    : $(wpctl get-volume "$stock_id" 2>/dev/null || echo n/a) | ell=$(get_ell_db "$STOCK_NODE") (id ${stock_id})"
+    else
+        echo "Stock Sink      : not loaded"
+    fi
+    echo "speakersafetyd  : $(systemctl is-active speakersafetyd 2>/dev/null || echo unknown)"
+    echo ""
+    echo "Signal Links:"
+    pw-link -l 2>/dev/null | grep -E 'j313-enhanced|j313-convolver|RawSpeakers' -A 2 || true
+}
+
+cmd_preset() {
+    local name="${1:-}"
+    if [[ -z "$name" || ! -f "${PRESET_DIR}/${name}.json" ]]; then
+        echo "Error: preset '${name}' not found. Available presets:" >&2
+        ls -1 "$PRESET_DIR"/*.json 2>/dev/null | xargs -n1 basename | sed 's/\.json$//' >&2
+        exit 1
+    fi
+
+    ln -sfn "${PRESET_DIR}/${name}.json" "$ACTIVE_JSON"
+    echo "Switched preset to '${name}'. Reloading WirePlumber..."
+    reload_audio
+
+    local enh_id
+    enh_id="$(get_node_id "$ENHANCED_NODE")"
+    if [[ -n "$enh_id" ]]; then
+        wpctl set-default "$enh_id"
+    fi
+    cmd_status
+}
+
+cmd_enhanced() {
+    local enh_id stock_id stock_vol
+    enh_id="$(get_node_id "$ENHANCED_NODE")"
+    stock_id="$(get_node_id "$STOCK_NODE")"
+    if [[ -z "$enh_id" ]]; then
+        echo "Error: Enhanced sink is not active. Run 'j313-audio preset macos' first." >&2
+        exit 1
+    fi
+    if [[ -n "$stock_id" ]]; then
+        stock_vol="$(wpctl get-volume "$stock_id" | awk '{print $2}')"
+        if [[ -n "$stock_vol" ]] && awk "BEGIN {exit !($stock_vol > 0 && $stock_vol <= 1.0)}"; then
+            wpctl set-volume "$enh_id" "$stock_vol"
+        fi
+    fi
+    wpctl set-default "$enh_id"
+    echo "Switched to Enhanced speakers."
+    cmd_status
+}
+
+cmd_stock() {
+    local enh_id stock_id enh_vol
+    enh_id="$(get_node_id "$ENHANCED_NODE")"
+    stock_id="$(get_node_id "$STOCK_NODE")"
+    if [[ -z "$stock_id" ]]; then
+        echo "Error: Stock j313-convolver sink not found." >&2
+        exit 1
+    fi
+    if [[ -n "$enh_id" ]]; then
+        enh_vol="$(wpctl get-volume "$enh_id" | awk '{print $2}')"
+        if [[ -n "$enh_vol" ]] && awk "BEGIN {exit !($enh_vol > 0 && $enh_vol <= 1.0)}"; then
+            wpctl set-volume "$stock_id" "$enh_vol"
+        fi
+    fi
+    wpctl set-default "$stock_id"
+    echo "Switched to stock Asahi speakers."
+    cmd_status
+}
+
+cmd_uninstall() {
+    rm -f "$WP_CONF" "$ACTIVE_JSON"
+    echo "Removed user WirePlumber audio config. Reloading..."
+    reload_audio
+
+    local stock_id
+    stock_id="$(get_node_id "$STOCK_NODE")"
+    if [[ -n "$stock_id" ]]; then
+        wpctl set-default "$stock_id"
+    fi
+    echo "Restored 100% stock Asahi Linux audio."
+    echo "Preset templates remain archived in ${PRESET_DIR} (delete manually if not needed)."
+}
+
+case "${1:-}" in
+    status)    cmd_status ;;
+    preset)    cmd_preset "${2:-}" ;;
+    enhanced)  cmd_enhanced ;;
+    stock)     cmd_stock ;;
+    uninstall) cmd_uninstall ;;
+    *)         usage; exit 1 ;;
+esac

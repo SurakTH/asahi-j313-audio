@@ -1,0 +1,17 @@
+# Additive user WirePlumber config for MacBook Air M1 (j313) Enhanced Speaker DSP.
+# Creates a parallel direct single-stage DSP sink targeting RawSpeakers once
+# stock audio_effect.j313-convolver initializes (zero race condition, 100% update-safe).
+
+node.software-dsp.rules = [
+    {
+        matches = [
+            { node.name = "audio_effect.j313-convolver" }
+        ]
+        actions = {
+            create-filter = {
+                filter-path = "__ACTIVE_JSON_PATH__"
+                hide-parent = false
+            }
+        }
+    }
+]
