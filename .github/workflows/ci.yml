@@ -1,0 +1,20 @@
+name: Validate Config & DSP Guardrails
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate JSON graph, presets, guardrails, and path hygiene
+        run: python3 scripts/validate.py
+
+      - name: Check Bash script syntax
+        run: bash -n install.sh uninstall.sh bin/j313-audio

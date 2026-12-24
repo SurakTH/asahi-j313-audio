@@ -1,0 +1,35 @@
+{
+    "name": "spatial",
+    "description": "3D wide soundstage using band-limited Acoustic Crosstalk Cancellation (XTC, 350-4500 Hz)",
+    "params": {
+        "gott:drywet": 40.0,
+        "gott:g_out": 1.22,
+        "gott:tu_1": 0.14, "gott:td_1": 0.45, "gott:ru_1": 1.9, "gott:rd_1": 2.0, "gott:ta_1": 28.0, "gott:tr_1": 130.0, "gott:mk_1": 1.28,
+        "gott:tu_2": 0.14, "gott:td_2": 0.45, "gott:ru_2": 1.8, "gott:rd_2": 1.8, "gott:ta_2": 24.0, "gott:tr_2": 110.0, "gott:mk_2": 1.32,
+        "gott:tu_3": 0.12, "gott:td_3": 0.35, "gott:ru_3": 1.5, "gott:rd_3": 2.2, "gott:ta_3": 18.0, "gott:tr_3": 90.0, "gott:mk_3": 1.15,
+
+        "ms_eq:gain_m": 1.12,
+        "ms_eq:gain_s": 1.38,
+        "ms_eq:fm_0": 250.0, "ms_eq:gm_0": 1.15,
+        "ms_eq:fm_1": 420.0, "ms_eq:gm_1": 0.851,
+        "ms_eq:fm_2": 1250.0, "ms_eq:gm_2": 1.30,
+        "ms_eq:fm_3": 2800.0, "ms_eq:gm_3": 1.30,
+        "ms_eq:fm_4": 6200.0, "ms_eq:gm_4": 0.750,
+        "ms_eq:fm_5": 11500.0, "ms_eq:gm_5": 1.23,
+
+        "ms_eq:fs_0": 230.0,
+        "ms_eq:fs_1": 1600.0, "ms_eq:gs_1": 1.16,
+        "ms_eq:fs_2": 6200.0, "ms_eq:gs_2": 0.708,
+        "ms_eq:fs_3": 12000.0, "ms_eq:gs_3": 1.20,
+
+        "xtc_mix_l:Gain 1": 0.90,
+        "xtc_mix_l:Gain 2": 0.30,
+        "xtc_mix_r:Gain 1": 0.90,
+        "xtc_mix_r:Gain 2": 0.30,
+
+        "bassex:amt": 1.62,
+        "bassex:sat_second": 1.40,
+        "bassex:sat_third": 1.80,
+        "bassex:final_hp": 200.0
+    }
+}

@@ -1,24 +1,49 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PRESET_DIR="${HOME}/.config/j313-audio/presets"
-ACTIVE_JSON="${HOME}/.config/j313-audio/active.json"
+CONFIG_DIR="${HOME}/.config/j313-audio"
+BASE_JSON="${CONFIG_DIR}/base.json"
+PRESET_DIR="${CONFIG_DIR}/presets"
+ACTIVE_JSON="${CONFIG_DIR}/active.json"
+ACTIVE_NAME_FILE="${CONFIG_DIR}/active-preset"
 WP_CONF="${HOME}/.config/wireplumber/wireplumber.conf.d/99-z-j313-enhanced.conf"
 
 ENHANCED_NODE="audio_effect.j313-enhanced"
 STOCK_NODE="audio_effect.j313-convolver"
+CYCLE_ORDER=(macos spatial bass vocal night)
 
 usage() {
     cat <<'EOF'
 Usage: j313-audio <command> [args]
 
 Commands:
-  status                    Show active preset, default sink, volumes, ell dB, links, and speakersafetyd
-  preset <macos|bass|vocal> Switch Enhanced speaker preset and reload WirePlumber
+  status                    Show active preset, default sink, volumes, XTC state, links, and speakersafetyd
+  list                      List all available presets with descriptions
+  preset <name> [--quiet]   Switch preset instantly (zero-restart via PipeWire live params)
+  cycle [--quiet]           Cycle through macos -> spatial -> bass -> vocal -> night (great for hotkeys)
+  tune [options]            Adjust DSP live while audio is playing (zero-restart):
+                              --bass <dB>      (-4 to +4) Warmth & bankstown harmonic drive
+                              --vocal <dB>     (-4 to +4) Vocal clarity (1.25 kHz & 2.8 kHz)
+                              --treble <dB>    (-4 to +4) Silky top-end air (11.5-12 kHz)
+                              --width <val>    (0.8 to 1.9) Stereo Side gain
+                              --xtc <0..45>    Acoustic Crosstalk Cancellation % (0 = off, 30 = spatial)
+                              --save [name]    Save current tuned params as a persistent preset (default: custom)
+                              --reset          Reset live tweaks back to current preset defaults
   enhanced                  Switch default audio output to Enhanced speakers
   stock                     Switch default audio output to stock Asahi speakers
-  uninstall                 Remove user WirePlumber config and restore 100% stock Asahi audio
+  uninstall                 Remove user WirePlumber config and restore stock Asahi audio
 EOF
+}
+
+notify_toast() {
+    local title="$1"
+    local body="$2"
+    local quiet="${3:-0}"
+    if [[ "$quiet" != "1" ]] && command -v notify-send >/dev/null 2>&1; then
+        notify-send -a "j313-audio" -i audio-speakers -t 2200 \
+            -h string:x-canonical-private-synchronous:j313-audio \
+            "$title" "$body" 2>/dev/null || true
+    fi
 }
 
 get_node_id() {
@@ -35,7 +60,7 @@ for obj in json.load(sys.stdin):
 ' "$target"
 }
 
-get_ell_db() {
+get_node_params_json() {
     local target="$1"
     pw-dump 2>/dev/null | python3 -c '
 import json, sys
@@ -47,11 +72,9 @@ for obj in json.load(sys.stdin):
             params = obj.get("info", {}).get("params", {}).get("Props", [])
             if len(params) > 1 and "params" in params[1]:
                 p = params[1]["params"]
-                d = dict(zip(p[0::2], p[1::2]))
-                if "ell:volume" in d:
-                    val = d["ell:volume"]
-                    print(f"{val:.2f} dB")
-            break
+                print(json.dumps(dict(zip(p[0::2], p[1::2]))))
+                sys.exit(0)
+print("{}")
 ' "$target"
 }
 
@@ -84,24 +107,89 @@ wait_for_node() {
     return 1
 }
 
-reload_audio() {
+reload_wireplumber() {
     systemctl --user restart wireplumber
     wait_for_node "$STOCK_NODE" >/dev/null || true
     if [[ -e "$WP_CONF" && -e "$ACTIVE_JSON" ]]; then
         wait_for_node "$ENHANCED_NODE" >/dev/null || true
     fi
-    sleep 0.5
+    sleep 0.4
+}
+
+compile_active_json() {
+    local preset_file="$1"
+    python3 - "$BASE_JSON" "$preset_file" "$ACTIVE_JSON" <<'PY'
+import json, sys
+
+base_path, preset_path, out_path = sys.argv[1:4]
+with open(base_path) as f:
+    graph = json.load(f)
+with open(preset_path) as f:
+    preset = json.load(f)
+
+params = preset.get("params", {})
+nodes_by_name = {n["name"]: n for n in graph["filter.graph"]["nodes"]}
+for full_key, val in params.items():
+    node_name, ctrl = full_key.split(":", 1)
+    if node_name in nodes_by_name and "control" in nodes_by_name[node_name]:
+        nodes_by_name[node_name]["control"][ctrl] = val
+
+with open(out_path, "w") as f:
+    json.dump(graph, f, indent=4)
+    f.write("\n")
+PY
+}
+
+apply_live_params() {
+    local node_id="$1"
+    local params_json="$2"
+    local spa_payload
+    spa_payload="$(python3 - "$params_json" <<'PY'
+import json, sys
+params = json.loads(sys.argv[1])
+items = []
+for k, v in params.items():
+    items.append(json.dumps(k))
+    if isinstance(v, bool):
+        items.append("1" if v else "0")
+    else:
+        items.append(str(v))
+print("{ params = [ " + " ".join(items) + " ] }")
+PY
+)"
+    pw-cli s "$node_id" Props "$spa_payload" >/dev/null 2> >(grep -vE '^remote [0-9]+: error.*(no global|unknown resource)' >&2 || true)
+}
+
+current_preset_name() {
+    if [[ -f "$ACTIVE_NAME_FILE" ]]; then
+        cat "$ACTIVE_NAME_FILE"
+    elif [[ -L "$ACTIVE_JSON" ]]; then
+        basename "$(readlink -f "$ACTIVE_JSON")" .json
+    elif [[ -f "$ACTIVE_JSON" ]]; then
+        echo "macos"
+    else
+        echo "not installed"
+    fi
+}
+
+cmd_list() {
+    local active
+    active="$(current_preset_name)"
+    echo "Available presets:"
+    for f in "${PRESET_DIR}"/*.json; do
+        [[ -f "$f" ]] || continue
+        local name desc mark
+        name="$(basename "$f" .json)"
+        desc="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("description",""))' "$f")"
+        mark=" "
+        [[ "$name" == "$active" ]] && mark="*"
+        printf "  %s %-10s %s\n" "$mark" "$name" "$desc"
+    done
 }
 
 cmd_status() {
-    local preset="not installed"
-    if [[ -L "$ACTIVE_JSON" ]]; then
-        preset="$(basename "$(readlink -f "$ACTIVE_JSON")" .json)"
-    elif [[ -f "$ACTIVE_JSON" ]]; then
-        preset="custom"
-    fi
-
-    local def_sink enh_id stock_id
+    local preset def_sink enh_id stock_id
+    preset="$(current_preset_name)"
     def_sink="$(get_default_sink_name)"
     enh_id="$(get_node_id "$ENHANCED_NODE")"
     stock_id="$(get_node_id "$STOCK_NODE")"
@@ -110,12 +198,20 @@ cmd_status() {
     echo "Active Preset   : ${preset}"
     echo "Default Sink    : ${def_sink:-unknown}"
     if [[ -n "$enh_id" ]]; then
-        echo "Enhanced Volume : $(wpctl get-volume "$enh_id" 2>/dev/null || echo n/a) | ell=$(get_ell_db "$ENHANCED_NODE") (id ${enh_id})"
+        local enh_params ell_str xtc_str
+        enh_params="$(get_node_params_json "$ENHANCED_NODE")"
+        ell_str="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); v=d.get("ell:volume"); print(f"{v:.2f} dB" if v is not None else "n/a")' "$enh_params")"
+        xtc_str="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); g=d.get("xtc_mix_l:Gain 2", None); print(f"{int(round(g*100))}% (ON)" if g and g>0.001 else ("OFF" if g is not None else "legacy-graph"))' "$enh_params")"
+        echo "Enhanced Volume : $(wpctl get-volume "$enh_id" 2>/dev/null || echo n/a) | ell=${ell_str} (id ${enh_id})"
+        echo "Spatial XTC     : ${xtc_str}"
     else
         echo "Enhanced Sink   : not loaded"
     fi
     if [[ -n "$stock_id" ]]; then
-        echo "Stock Volume    : $(wpctl get-volume "$stock_id" 2>/dev/null || echo n/a) | ell=$(get_ell_db "$STOCK_NODE") (id ${stock_id})"
+        local stock_params sell_str
+        stock_params="$(get_node_params_json "$STOCK_NODE")"
+        sell_str="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); v=d.get("ell:volume"); print(f"{v:.2f} dB" if v is not None else "n/a")' "$stock_params")"
+        echo "Stock Volume    : $(wpctl get-volume "$stock_id" 2>/dev/null || echo n/a) | ell=${sell_str} (id ${stock_id})"
     else
         echo "Stock Sink      : not loaded"
     fi
@@ -126,23 +222,220 @@ cmd_status() {
 }
 
 cmd_preset() {
-    local name="${1:-}"
-    if [[ -z "$name" || ! -f "${PRESET_DIR}/${name}.json" ]]; then
-        echo "Error: preset '${name}' not found. Available presets:" >&2
-        ls -1 "$PRESET_DIR"/*.json 2>/dev/null | xargs -n1 basename | sed 's/\.json$//' >&2
+    local name="" quiet="0"
+    while (( $# > 0 )); do
+        case "$1" in
+            --quiet|-q) quiet="1" ;;
+            *) name="$1" ;;
+        esac
+        shift
+    done
+
+    local preset_file="${PRESET_DIR}/${name}.json"
+    if [[ -z "$name" || ! -f "$preset_file" ]]; then
+        echo "Error: preset '${name}' not found." >&2
+        cmd_list >&2
+        exit 1
+    fi
+    if [[ ! -f "$BASE_JSON" ]]; then
+        echo "Error: ${BASE_JSON} not found. Please run install.sh first." >&2
         exit 1
     fi
 
-    ln -sfn "${PRESET_DIR}/${name}.json" "$ACTIVE_JSON"
-    echo "Switched preset to '${name}'. Reloading WirePlumber..."
-    reload_audio
+    compile_active_json "$preset_file"
+    printf '%s\n' "$name" > "$ACTIVE_NAME_FILE"
+
+    local enh_id desc params_json mode
+    desc="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("description",""))' "$preset_file")"
+    params_json="$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])).get("params",{})))' "$preset_file")"
+    enh_id="$(get_node_id "$ENHANCED_NODE")"
+
+    # Zero-restart live switch if unified graph is already loaded
+    if [[ -n "$enh_id" ]] && get_node_params_json "$ENHANCED_NODE" | grep -q '"xtc_mix_l:Gain 2"'; then
+        apply_live_params "$enh_id" "$params_json"
+        wpctl set-default "$enh_id"
+        mode="instant (zero-restart)"
+    else
+        echo "Activating unified DSP graph (one-time WirePlumber reload)..."
+        reload_wireplumber
+        enh_id="$(get_node_id "$ENHANCED_NODE")"
+        if [[ -n "$enh_id" ]]; then
+            wpctl set-default "$enh_id"
+        fi
+        mode="reloaded"
+    fi
+
+    echo "Preset -> ${name} [${mode}]"
+    echo "  ${desc}"
+    notify_toast "J313 Audio: ${name}" "$desc" "$quiet"
+}
+
+cmd_cycle() {
+    local quiet="0"
+    [[ "${1:-}" == "--quiet" || "${1:-}" == "-q" ]] && quiet="1"
+
+    local cur next idx
+    cur="$(current_preset_name)"
+    next="${CYCLE_ORDER[0]}"
+    for idx in "${!CYCLE_ORDER[@]}"; do
+        if [[ "${CYCLE_ORDER[$idx]}" == "$cur" ]]; then
+            next="${CYCLE_ORDER[$(( (idx + 1) % ${#CYCLE_ORDER[@]} ))]}"
+            break
+        fi
+    done
+    if [[ "$quiet" == "1" ]]; then
+        cmd_preset "$next" --quiet
+    else
+        cmd_preset "$next"
+    fi
+}
+
+cmd_tune() {
+    local bass="" vocal="" treble="" width="" xtc="" save_name="" do_save="0" do_reset="0"
+    while (( $# > 0 )); do
+        case "$1" in
+            --bass)   bass="${2:-}"; shift ;;
+            --vocal)  vocal="${2:-}"; shift ;;
+            --treble) treble="${2:-}"; shift ;;
+            --width)  width="${2:-}"; shift ;;
+            --xtc)    xtc="${2:-}"; shift ;;
+            --reset)  do_reset="1" ;;
+            --save)
+                do_save="1"
+                if [[ -n "${2:-}" && "${2:-}" != --* ]]; then
+                    save_name="$2"
+                    shift
+                else
+                    save_name="custom"
+                fi
+                ;;
+            *) echo "Unknown tune option: $1" >&2; usage >&2; exit 1 ;;
+        esac
+        shift
+    done
+
+    local cur
+    cur="$(current_preset_name)"
+    if [[ "$do_reset" == "1" ]]; then
+        cmd_preset "$cur" --quiet
+        echo "Reset live tuning back to '${cur}' defaults."
+        return 0
+    fi
 
     local enh_id
     enh_id="$(get_node_id "$ENHANCED_NODE")"
-    if [[ -n "$enh_id" ]]; then
-        wpctl set-default "$enh_id"
+    if [[ -z "$enh_id" ]] || ! get_node_params_json "$ENHANCED_NODE" | grep -q '"xtc_mix_l:Gain 2"'; then
+        echo "Error: Unified Enhanced sink is not active. Run 'j313-audio preset macos' first." >&2
+        exit 1
     fi
-    cmd_status
+
+    local preset_file="${PRESET_DIR}/${cur}.json"
+    [[ -f "$preset_file" ]] || preset_file="${PRESET_DIR}/macos.json"
+
+    local live_params out_json
+    live_params="$(get_node_params_json "$ENHANCED_NODE")"
+
+    out_json="$(python3 - "$preset_file" "$live_params" "$bass" "$vocal" "$treble" "$width" "$xtc" <<'PY'
+import json, math, sys
+
+preset_path, live_str, bass_s, vocal_s, treble_s, width_s, xtc_s = sys.argv[1:8]
+base_params = dict(json.load(open(preset_path)).get("params", {}))
+live = json.loads(live_str)
+
+# Start from currently active live values for all preset keys so multiple tune calls compose cleanly
+merged = {}
+for k, v in base_params.items():
+    merged[k] = live.get(k, v)
+
+def clamp(x, lo, hi):
+    return max(lo, min(hi, x))
+
+def db_to_lin(db):
+    return round(10.0 ** (db / 20.0), 4)
+
+updates = {}
+
+if bass_s != "":
+    db = clamp(float(bass_s), -4.0, 4.0)
+    # Apply relative to preset baseline
+    merged["ms_eq:gm_0"] = round(clamp(base_params["ms_eq:gm_0"] * db_to_lin(db), 0.70, 1.85), 4)
+    merged["bassex:amt"] = round(clamp(base_params["bassex:amt"] + db * 0.10, 1.0, 2.0), 3)
+    updates["ms_eq:gm_0"] = merged["ms_eq:gm_0"]
+    updates["bassex:amt"] = merged["bassex:amt"]
+
+if vocal_s != "":
+    db = clamp(float(vocal_s), -4.0, 4.0)
+    mult = db_to_lin(db)
+    merged["ms_eq:gm_2"] = round(clamp(base_params["ms_eq:gm_2"] * mult, 0.75, 2.0), 4)
+    merged["ms_eq:gm_3"] = round(clamp(base_params["ms_eq:gm_3"] * mult, 0.75, 2.0), 4)
+    updates["ms_eq:gm_2"] = merged["ms_eq:gm_2"]
+    updates["ms_eq:gm_3"] = merged["ms_eq:gm_3"]
+
+if treble_s != "":
+    db = clamp(float(treble_s), -4.0, 4.0)
+    mult = db_to_lin(db)
+    merged["ms_eq:gm_5"] = round(clamp(base_params["ms_eq:gm_5"] * mult, 0.70, 1.65), 4)
+    merged["ms_eq:gs_3"] = round(clamp(base_params["ms_eq:gs_3"] * mult, 0.70, 1.65), 4)
+    updates["ms_eq:gm_5"] = merged["ms_eq:gm_5"]
+    updates["ms_eq:gs_3"] = merged["ms_eq:gs_3"]
+
+if width_s != "":
+    w = round(clamp(float(width_s), 0.80, 1.90), 3)
+    merged["ms_eq:gain_s"] = w
+    updates["ms_eq:gain_s"] = w
+
+if xtc_s != "":
+    pct = clamp(float(xtc_s), 0.0, 45.0)
+    g2 = round(pct / 100.0, 3)
+    # Compensate direct gain gently so loudness stays consistent when XTC increases
+    g1 = round(1.0 - (g2 * 0.33), 3) if g2 > 0 else 1.0
+    merged["xtc_mix_l:Gain 1"] = g1
+    merged["xtc_mix_l:Gain 2"] = g2
+    merged["xtc_mix_r:Gain 1"] = g1
+    merged["xtc_mix_r:Gain 2"] = g2
+    updates["xtc_mix_l:Gain 1"] = g1
+    updates["xtc_mix_l:Gain 2"] = g2
+    updates["xtc_mix_r:Gain 1"] = g1
+    updates["xtc_mix_r:Gain 2"] = g2
+
+# Always enforce conservative guardrails
+merged["bassex:final_hp"] = max(200.0, float(merged.get("bassex:final_hp", 200.0)))
+
+print(json.dumps({"updates": updates, "merged": merged}))
+PY
+)"
+
+    local updates_json merged_json
+    updates_json="$(python3 -c 'import json,sys; print(json.dumps(json.loads(sys.argv[1])["updates"]))' "$out_json")"
+    merged_json="$(python3 -c 'import json,sys; print(json.dumps(json.loads(sys.argv[1])["merged"]))' "$out_json")"
+
+    if [[ "$updates_json" != "{}" ]]; then
+        apply_live_params "$enh_id" "$updates_json"
+        echo "Applied live tune:"
+        python3 -c 'import json,sys; [print(f"  {k} = {v}") for k,v in json.loads(sys.argv[1]).items()]' "$updates_json"
+    elif [[ "$do_save" == "0" ]]; then
+        echo "No tune options specified. See 'j313-audio --help'."
+        return 0
+    fi
+
+    if [[ "$do_save" == "1" ]]; then
+        local save_path="${PRESET_DIR}/${save_name}.json"
+        python3 - "$save_name" "$save_path" "$merged_json" <<'PY'
+import json, sys
+name, path, merged_s = sys.argv[1:4]
+obj = {
+    "name": name,
+    "description": f"User custom tuned preset ({name})",
+    "params": json.loads(merged_s)
+}
+with open(path, "w") as f:
+    json.dump(obj, f, indent=4)
+    f.write("\n")
+PY
+        compile_active_json "$save_path"
+        printf '%s\n' "$save_name" > "$ACTIVE_NAME_FILE"
+        echo "Saved persistent preset '${save_name}' to ${save_path}."
+    fi
 }
 
 cmd_enhanced() {
@@ -184,24 +477,28 @@ cmd_stock() {
 }
 
 cmd_uninstall() {
-    rm -f "$WP_CONF" "$ACTIVE_JSON"
+    rm -f "$WP_CONF" "$ACTIVE_JSON" "$ACTIVE_NAME_FILE"
     echo "Removed user WirePlumber audio config. Reloading..."
-    reload_audio
+    reload_wireplumber
 
     local stock_id
     stock_id="$(get_node_id "$STOCK_NODE")"
     if [[ -n "$stock_id" ]]; then
         wpctl set-default "$stock_id"
     fi
-    echo "Restored 100% stock Asahi Linux audio."
-    echo "Preset templates remain archived in ${PRESET_DIR} (delete manually if not needed)."
+    echo "Restored stock Asahi Linux audio."
+    echo "Saved presets remain in ${PRESET_DIR} (delete ${CONFIG_DIR} manually if not needed)."
 }
 
 case "${1:-}" in
     status)    cmd_status ;;
-    preset)    cmd_preset "${2:-}" ;;
+    list)      cmd_list ;;
+    preset)    shift; cmd_preset "$@" ;;
+    cycle)     shift; cmd_cycle "$@" ;;
+    tune)      shift; cmd_tune "$@" ;;
     enhanced)  cmd_enhanced ;;
     stock)     cmd_stock ;;
     uninstall) cmd_uninstall ;;
+    -h|--help|"") usage ;;
     *)         usage; exit 1 ;;
 esac

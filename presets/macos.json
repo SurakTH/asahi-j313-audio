@@ -1,250 +1,35 @@
 {
-    "node.description": "MacBook Air J313 Speakers (Enhanced)",
-    "media.name": "MacBook Air J313 Speakers (Enhanced)",
-    "filter.graph": {
-        "nodes": [
-            {
-                "type": "lv2",
-                "plugin": "http://lsp-plug.in/plugins/lv2/gott_compressor_stereo",
-                "name": "gott",
-                "control": {
-                    "enabled": 1,
-                    "mode": 1,
-                    "prot": 1,
-                    "ebe": 0,
-                    "sf1": 200.0,
-                    "sf2": 3200.0,
-                    "drywet": 40.0,
-                    "g_in": 1.0,
-                    "g_out": 1.22,
+    "name": "macos",
+    "description": "Balanced, lively macOS-inspired all-rounder (clear vocals, natural punch, silky air)",
+    "params": {
+        "gott:drywet": 40.0,
+        "gott:g_out": 1.22,
+        "gott:tu_1": 0.14, "gott:td_1": 0.45, "gott:ru_1": 1.9, "gott:rd_1": 2.0, "gott:ta_1": 28.0, "gott:tr_1": 130.0, "gott:mk_1": 1.28,
+        "gott:tu_2": 0.14, "gott:td_2": 0.45, "gott:ru_2": 1.8, "gott:rd_2": 1.8, "gott:ta_2": 24.0, "gott:tr_2": 110.0, "gott:mk_2": 1.32,
+        "gott:tu_3": 0.12, "gott:td_3": 0.35, "gott:ru_3": 1.5, "gott:rd_3": 2.2, "gott:ta_3": 18.0, "gott:tr_3": 90.0, "gott:mk_3": 1.15,
 
-                    "be_1": 1,
-                    "tm_1": 0.015,
-                    "tu_1": 0.14,
-                    "td_1": 0.45,
-                    "ru_1": 1.9,
-                    "rd_1": 2.0,
-                    "kn_1": 0.707,
-                    "ta_1": 28.0,
-                    "tr_1": 130.0,
-                    "mk_1": 1.28,
+        "ms_eq:gain_m": 1.10,
+        "ms_eq:gain_s": 1.52,
+        "ms_eq:fm_0": 250.0, "ms_eq:gm_0": 1.15,
+        "ms_eq:fm_1": 420.0, "ms_eq:gm_1": 0.851,
+        "ms_eq:fm_2": 1250.0, "ms_eq:gm_2": 1.29,
+        "ms_eq:fm_3": 2800.0, "ms_eq:gm_3": 1.29,
+        "ms_eq:fm_4": 6200.0, "ms_eq:gm_4": 0.750,
+        "ms_eq:fm_5": 11500.0, "ms_eq:gm_5": 1.23,
 
-                    "be_2": 1,
-                    "tm_2": 0.015,
-                    "tu_2": 0.14,
-                    "td_2": 0.45,
-                    "ru_2": 1.8,
-                    "rd_2": 1.8,
-                    "kn_2": 0.707,
-                    "ta_2": 24.0,
-                    "tr_2": 110.0,
-                    "mk_2": 1.32,
+        "ms_eq:fs_0": 230.0,
+        "ms_eq:fs_1": 1600.0, "ms_eq:gs_1": 1.20,
+        "ms_eq:fs_2": 6200.0, "ms_eq:gs_2": 0.708,
+        "ms_eq:fs_3": 12000.0, "ms_eq:gs_3": 1.19,
 
-                    "be_3": 1,
-                    "tm_3": 0.015,
-                    "tu_3": 0.12,
-                    "td_3": 0.35,
-                    "ru_3": 1.5,
-                    "rd_3": 2.2,
-                    "kn_3": 0.707,
-                    "ta_3": 18.0,
-                    "tr_3": 90.0,
-                    "mk_3": 1.15
-                }
-            },
-            {
-                "type": "lv2",
-                "plugin": "http://lsp-plug.in/plugins/lv2/para_equalizer_x16_ms",
-                "name": "ms_eq",
-                "control": {
-                    "enabled": 1,
-                    "mode": 0,
-                    "g_in": 0.891,
-                    "g_out": 1.0,
-                    "gain_m": 1.10,
-                    "gain_s": 1.52,
+        "xtc_mix_l:Gain 1": 1.0,
+        "xtc_mix_l:Gain 2": 0.0,
+        "xtc_mix_r:Gain 1": 1.0,
+        "xtc_mix_r:Gain 2": 0.0,
 
-                    "ftm_0": 1, "fmm_0": 0, "sm_0": 0, "fm_0": 250.0, "qm_0": 1.4, "gm_0": 1.15,
-                    "ftm_1": 1, "fmm_1": 0, "sm_1": 0, "fm_1": 420.0, "qm_1": 1.4, "gm_1": 0.851,
-                    "ftm_2": 1, "fmm_2": 0, "sm_2": 0, "fm_2": 1250.0, "qm_2": 0.9, "gm_2": 1.29,
-                    "ftm_3": 1, "fmm_3": 0, "sm_3": 0, "fm_3": 2800.0, "qm_3": 1.1, "gm_3": 1.29,
-                    "ftm_4": 1, "fmm_4": 0, "sm_4": 0, "fm_4": 6200.0, "qm_4": 2.4, "gm_4": 0.750,
-                    "ftm_5": 3, "fmm_5": 0, "sm_5": 0, "fm_5": 11500.0, "qm_5": 0.7, "gm_5": 1.23,
-
-                    "fts_0": 2, "fms_0": 0, "ss_0": 1, "fs_0": 230.0, "qs_0": 0.707,
-                    "fts_1": 1, "fms_1": 0, "ss_1": 0, "fs_1": 1600.0, "qs_1": 0.65, "gs_1": 1.20,
-                    "fts_2": 1, "fms_2": 0, "ss_2": 0, "fs_2": 6200.0, "qs_2": 2.0, "gs_2": 0.708,
-                    "fts_3": 3, "fms_3": 0, "ss_3": 0, "fs_3": 12000.0, "qs_3": 0.7, "gs_3": 1.19
-                }
-            },
-            {
-                "type": "lv2",
-                "plugin": "https://chadmed.au/bankstown",
-                "name": "bassex",
-                "control": {
-                    "bypass": 0,
-                    "amt": 1.60,
-                    "sat_second": 1.40,
-                    "sat_third": 1.80,
-                    "blend": 1.0,
-                    "ceil": 200.0,
-                    "floor": 20.0,
-                    "final_hp": 200.0
-                }
-            },
-            {
-                "type": "lv2",
-                "plugin": "http://lsp-plug.in/plugins/lv2/loud_comp_mono",
-                "name": "ell",
-                "control": {
-                    "enabled": 1,
-                    "input": 1.0,
-                    "mode": 0,
-                    "std": 4,
-                    "fft": 2
-                }
-            },
-            {
-                "type": "lv2",
-                "plugin": "http://lsp-plug.in/plugins/lv2/loud_comp_mono",
-                "name": "elr",
-                "control": {
-                    "enabled": 1,
-                    "input": 1.0,
-                    "mode": 0,
-                    "std": 4,
-                    "fft": 2
-                }
-            },
-            {
-                "type": "builtin",
-                "label": "convolver",
-                "name": "convL",
-                "config": {
-                    "filename": [
-                        "/usr/share/asahi-audio/j313/44.wav",
-                        "/usr/share/asahi-audio/j313/48.wav",
-                        "/usr/share/asahi-audio/j313/96.wav",
-                        "/usr/share/asahi-audio/j313/192.wav"
-                    ],
-                    "channel": 0,
-                    "gain": 1.0
-                }
-            },
-            {
-                "type": "builtin",
-                "label": "convolver",
-                "name": "convR",
-                "config": {
-                    "filename": [
-                        "/usr/share/asahi-audio/j313/44.wav",
-                        "/usr/share/asahi-audio/j313/48.wav",
-                        "/usr/share/asahi-audio/j313/96.wav",
-                        "/usr/share/asahi-audio/j313/192.wav"
-                    ],
-                    "channel": 0,
-                    "gain": 1.0
-                }
-            },
-            {
-                "type": "lv2",
-                "plugin": "http://lsp-plug.in/plugins/lv2/mb_compressor_stereo",
-                "name": "woofer_bp",
-                "control": {
-                    "mode": 0,
-                    "ce_0": 1,
-                    "sla_0": 5.0,
-                    "cr_0": 2.5,
-                    "al_0": 0.65,
-                    "at_0": 1.0,
-                    "rt_0": 100.0,
-                    "kn_0": 0.125,
-                    "cbe_1": 1,
-                    "sf_1": 220.0,
-                    "ce_1": 0,
-                    "cbe_2": 0, "ce_2": 0,
-                    "cbe_3": 0, "ce_3": 0,
-                    "cbe_4": 0, "ce_4": 0,
-                    "cbe_5": 0, "ce_5": 0,
-                    "cbe_6": 0, "ce_6": 0,
-                    "cbe_7": 0, "ce_7": 0
-                }
-            },
-            {
-                "type": "lv2",
-                "plugin": "http://lsp-plug.in/plugins/lv2/limiter_stereo",
-                "name": "final_lim",
-                "control": {
-                    "enabled": 1,
-                    "mode": 0,
-                    "th": 0.891,
-                    "boost": 0,
-                    "alr": 1,
-                    "lk": 5.0,
-                    "at": 2.0,
-                    "rt": 40.0,
-                    "slink": 100.0
-                }
-            }
-        ],
-        "links": [
-            {"output": "gott:out_l", "input": "ms_eq:in_l"},
-            {"output": "gott:out_r", "input": "ms_eq:in_r"},
-            {"output": "ms_eq:out_l", "input": "bassex:in_l"},
-            {"output": "ms_eq:out_r", "input": "bassex:in_r"},
-            {"output": "bassex:out_l", "input": "ell:in"},
-            {"output": "bassex:out_r", "input": "elr:in"},
-            {"output": "ell:out", "input": "convL:In"},
-            {"output": "elr:out", "input": "convR:In"},
-            {"output": "convL:Out", "input": "woofer_bp:in_l"},
-            {"output": "convR:Out", "input": "woofer_bp:in_r"},
-            {"output": "woofer_bp:out_l", "input": "final_lim:in_l"},
-            {"output": "woofer_bp:out_r", "input": "final_lim:in_r"}
-        ],
-        "inputs": [
-            "gott:in_l",
-            "gott:in_r"
-        ],
-        "outputs": [
-            "final_lim:out_l",
-            "final_lim:out_r"
-        ],
-        "capture.volumes": [
-            {
-                "control": "ell:volume",
-                "min": -34.0,
-                "max": 0.0,
-                "scale": "cubic"
-            },
-            {
-                "control": "elr:volume",
-                "min": -34.0,
-                "max": 0.0,
-                "scale": "cubic"
-            }
-        ]
-    },
-    "capture.props": {
-        "node.name": "audio_effect.j313-enhanced",
-        "media.class": "Audio/Sink",
-        "audio.channels": "2",
-        "audio.position": ["FL", "FR"],
-        "audio.allowed-rates": [96000, 88200, 48000, 44100],
-        "device.api": "dsp",
-        "node.virtual": "false",
-        "priority.session": 900,
-        "state.default-volume": 0.166,
-        "device.icon-name": "audio-speakers"
-    },
-    "playback.props": {
-        "node.name": "effect_output.j313-enhanced",
-        "node.description": "MacBook Air J313 Speakers (Enhanced) DSP Out",
-        "media.name": "MacBook Air J313 Speakers (Enhanced) DSP Out",
-        "target.object": "alsa_output.platform-sound.RawSpeakers",
-        "node.dont-fallback": "true",
-        "node.passive": "true",
-        "audio.channels": "2",
-        "audio.allowed-rates": [96000, 88200, 48000, 44100],
-        "audio.position": ["AUX0", "AUX1"]
+        "bassex:amt": 1.60,
+        "bassex:sat_second": 1.40,
+        "bassex:sat_third": 1.80,
+        "bassex:final_hp": 200.0
     }
 }
