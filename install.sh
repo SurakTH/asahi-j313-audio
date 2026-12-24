@@ -109,6 +109,10 @@ rm -f "$ACTIVE_JSON"
 
 echo "Installing preset '${PRESET}'..."
 "$CLI_DST" preset "$PRESET" --quiet
+# Always reload WirePlumber once on install/upgrade so any base.json structural or curve changes apply
+systemctl --user restart wireplumber
+sleep 1.5
+"$CLI_DST" preset "$PRESET" --quiet
 "$CLI_DST" status
 
 if [[ ":${PATH}:" != *":${BIN_DIR}:"* ]]; then
