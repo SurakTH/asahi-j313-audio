@@ -6,7 +6,7 @@
 macOS-inspired, zero-restart PipeWire/WirePlumber speaker DSP presets and live tuning CLI for the **MacBook Air 13" M1 (`apple,j313`)** running **Asahi Linux** (tested on Fedora Linux Asahi Remix 44).
 
 > [!CAUTION]
-> **DISCLAIMER — USE AT YOUR OWN RISK (NO SAFETY GUARANTEE)**
+> **Before You Install — Use at Your Own Risk (No Safety Guarantee)**
 > - **MacBook Air 13" M1 (`apple,j313`) ONLY.** Never use these profiles on other Apple Silicon Macs (`j293`, `j314`, `j316`, `j413`, etc.) — `install.sh` enforces a device-tree check for `apple,j313` and requires `speakersafetyd` to be active.
 > - **Personal tuning, no warranty:** These presets were tuned by ear primarily for the author's own laptop and listening preferences. **No hardware safety guarantee is offered.**
 > - **Mind your own hardware condition:** Every M1 MacBook Air's speakers age and wear differently (surround fatigue, dust, prior mechanical/thermal stress, room acoustics).
@@ -37,7 +37,7 @@ Stock `asahi-audio` on the M1 MacBook Air (`j313`) intentionally targets a conse
 | **`macos`** *(default)* | Balanced 4-band parallel dynamics (`52%` dry/wet), upfront vocals, wide M/S stage, surgical `6.2 kHz` de-harsh, silky `11.5–12 kHz` air | Everyday all-rounder (music, YouTube, web) |
 | **`bass`** | Deeper psychoacoustic bass harmonics (`200 Hz` HPF preserved) & wider stereo | EDM, hip-hop, pop, action movies |
 | **`vocal`** | Extra-forward, crisp centered speech with reduced lower-mid mud | Podcasts, lectures, YouTube commentary, calls |
-| **`night`** | Tighter 72% dynamic leveling, clear dialogue, tamed bass & sudden loud peaks | Late-night movies & YouTube at 25–35% volume |
+| **`night`** | Tighter 75% dynamic leveling, clear dialogue, tamed bass & sudden loud peaks | Late-night movies & YouTube at 25–35% volume |
 
 - **1-Click Fallback & Auto Headphone Switching**: Stock `MacBook Air J313 Speakers` remains selectable right next to `Enhanced` in GNOME/KDE sound menus, and headphones/Bluetooth auto-switch without any speaker DSP (`priority.session: 900` vs. Headphones `1009`).
 - **Keyboard Shortcut Friendly**: `j313-audio cycle` rotates through all 4 presets instantaneously with a GNOME `notify-send` toast.
@@ -49,12 +49,12 @@ Stock `asahi-audio` on the M1 MacBook Air (`j313`) intentionally targets a conse
 ```mermaid
 flowchart LR
     Apps["Apps"] --> GOTT["1. gott_compressor_stereo\n4-Band Parallel Dynamics (<200 / 200-850 / 850-4250 / >4250 Hz)"]
-    GOTT --> EQ["2. para_equalizer_x16_ms\nM/S EQ, Mono Bass <230Hz, 6.2kHz De-Harsh, Air"]
+    GOTT --> EQ["2. para_equalizer_x16_ms\nM/S EQ, Mono Bass <220Hz, 6.2kHz De-Harsh, Air"]
     EQ --> Bass["3. bassex (bankstown)\nPsychoacoustic Bass + 200Hz HPF"]
     Bass --> Vol["4. loud_comp_mono (L/R)\nISO 226-2023 Volume (-36..0 dB)"]
     Vol --> Conv["5. convL / convR\nSystem /usr/share/asahi-audio/j313/*.wav (gain=1.0)"]
     Conv --> BP["6. woofer_bp\n<220 Hz Excursion Guard (al_0=0.65, cr_0=2.5)"]
-    BP --> Lim["7. final_lim\nLookahead Brickwall -1.0 dBFS (boost=0)"]
+    BP --> Lim["7. final_lim\nLookahead True Peak -1.0 dBTP (ovs=2, boost=0)"]
     Lim --> Raw["RawSpeakers + speakersafetyd (1.08 W / 120°C)"]
 ```
 
@@ -71,12 +71,18 @@ Rather than promising safety blindly, here are the exact engineering guardrails 
 | **FIR Convolver gain (`convL`/`convR`)** | `1.0` | **`1.0`** | Uses system `/usr/share/asahi-audio/j313/{44,48,96,192}.wav` directly |
 | **Max volume ceiling (`capture.volumes`)** | `0.0 dB` (range `-47.5..0.0 dB`) | **`0.0 dB`** (range `-36.0..0.0 dB`) | Comfortable listening around 45–65% slider; identical `0.0 dB` ceiling at 100% |
 | **Low-freq excursion guard (`woofer_bp`)** | `<200 Hz`, `al_0 = 0.725`, `cr_0 = 1.75` | **`<220 Hz`, `al_0 = 0.65`, `cr_0 = 2.5`** | Tighter low-band threshold & ratio than stock |
-| **Final peak limiter (`final_lim`)** | Soft `15:1` compressor at `0.0 dBFS` | **True `5 ms` lookahead brickwall at `-1.0 dBFS` (`th = 0.891`, `boost = 0`)** | Hard-caps peak voltage below stock `0 dBFS` to reduce clipping |
+| **Final peak limiter (`final_lim`)** | Soft `15:1` compressor at `0.0 dBFS` | **True `5 ms` lookahead True Peak brickwall at `-1.0 dBTP` (`th = 0.891`, `ovs = 2`, `boost = 0`)** | Hard-caps both sample & inter-sample DAC peaks below stock `0 dBFS` to reduce digital/DAC clipping |
 | **What increases workload?** | Lower RMS average | **Higher average RMS loudness** (via 4-band GOTT upward lift + `-36..0 dB` curve) | Speakers carry higher average energy at a given slider %; `speakersafetyd` will duck amp gain if sustained coil temperature rises |
 
 ### Inspect & Verify Live Parameters Yourself
 
-After installing, you can independently audit every live parameter and daemon on your machine:
+After installing, you can independently audit every live hardware sensor and DSP guardrail on your machine with one command:
+
+```bash
+j313-audio audit
+```
+
+Or inspect raw systemd & PipeWire state directly:
 
 ```bash
 systemctl status speakersafetyd
@@ -87,7 +93,7 @@ for o in json.load(sys.stdin):
     if o.get('info',{}).get('props',{}).get('node.name') == 'audio_effect.j313-enhanced':
         p = o['info']['params']['Props'][1]['params']
         d = dict(zip(p[0::2], p[1::2]))
-        for k in ['bassex:final_hp','woofer_bp:sf_1','woofer_bp:al_0','woofer_bp:cr_0','final_lim:th','final_lim:boost']:
+        for k in ['bassex:final_hp','woofer_bp:sf_1','woofer_bp:al_0','woofer_bp:cr_0','final_lim:th','final_lim:boost','final_lim:ovs']:
             print(f'{k:20s} = {d.get(k)}')
 "
 ```
@@ -148,6 +154,7 @@ In **GNOME Settings → Keyboard → View and Customize Shortcuts → Custom Sho
 j313-audio stock           # Switch to stock Asahi speakers
 j313-audio enhanced        # Switch back to Enhanced speakers
 j313-audio status          # Show active preset, volumes, links, and speakersafetyd
+j313-audio audit           # Audit live speakersafetyd, ALSA V/I sense, and DSP guardrails
 ./uninstall.sh             # Remove CLI & WirePlumber config, restore stock Asahi audio
 ./uninstall.sh --purge     # Also delete ~/.config/j313-audio
 ```

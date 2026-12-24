@@ -48,6 +48,8 @@ def main():
     fl = nodes_by_name["final_lim"]["control"]
     check(fl.get("boost", 1) == 0, f"final_lim boost must be 0, got {fl.get('boost')}")
     check(fl.get("th", 1.0) <= 0.90, f"final_lim th ({fl.get('th')}) must be <= 0.90 (-0.9 dBFS)")
+    check(fl.get("ovs", 0) >= 1, f"final_lim ovs ({fl.get('ovs')}) must be >= 1 for True Peak protection")
+    check(fl.get("rt", 20.0) <= 20.0, f"final_lim rt ({fl.get('rt')}) exceeds LV2 20.0 ms max")
 
     # Verify bassex sits strictly downstream of ms_eq (and gott)
     links = fg.get("links", [])

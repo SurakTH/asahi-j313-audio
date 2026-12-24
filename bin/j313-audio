@@ -18,6 +18,7 @@ Usage: j313-audio <command> [args]
 
 Commands:
   status                    Show active preset, default sink, volumes, links, and speakersafetyd
+  audit                     Inspect live speakersafetyd, ALSA V/I sense, and DSP safety guardrails
   list                      List all available presets with descriptions
   preset <name> [--quiet]   Switch preset instantly (zero-restart via PipeWire live params)
   cycle [--quiet]           Cycle through macos -> bass -> vocal -> night (great for hotkeys)
@@ -463,6 +464,115 @@ cmd_stock() {
     cmd_status
 }
 
+cmd_audit() {
+    local enh_id params_json ssd_state alsa_out journal_warns slider_vol
+    ssd_state="$(systemctl is-active speakersafetyd 2>/dev/null || echo inactive)"
+    alsa_out="$(amixer -c AppleJ313 scontents 2>/dev/null || true)"
+    journal_warns="$(journalctl -u speakersafetyd -b --no-pager 2>/dev/null | grep -iE 'WARN|ERROR|duck|limiting|exceed|thermal|fault|panic' || true)"
+    enh_id="$(get_node_id "$ENHANCED_NODE")"
+    if [[ -n "$enh_id" ]]; then
+        params_json="$(get_node_params_json "$ENHANCED_NODE")"
+        slider_vol="$(wpctl get-volume "$enh_id" 2>/dev/null | awk '{print $2}' || true)"
+    else
+        params_json="{}"
+        slider_vol=""
+    fi
+
+    python3 - "$ssd_state" "$alsa_out" "$journal_warns" "$enh_id" "$params_json" "$slider_vol" <<'PY'
+import json, re, sys
+
+ssd_state, alsa_out, journal_warns, enh_id, params_s, slider_s = sys.argv[1:7]
+params = json.loads(params_s) if params_s else {}
+
+fails = 0
+warns = 0
+
+def row(status, label, detail):
+    global fails, warns
+    if status == "FAIL":
+        fails += 1
+    elif status == "WARN":
+        warns += 1
+    print(f"  [{status:4s}] {label:30s} {detail}")
+
+print("=== J313 Hardware & DSP Safety Audit ===")
+print("Hardware Layer:")
+row("OK" if ssd_state == "active" else "FAIL", "speakersafetyd service", ssd_state)
+
+warn_lines = [ln for ln in journal_warns.splitlines() if ln.strip()]
+if not warn_lines:
+    row("OK", "speakersafetyd boot logs", "0 thermal warnings / ducking events")
+else:
+    row("WARN", "speakersafetyd boot logs", f"{len(warn_lines)} event(s) since boot (check: journalctl -u speakersafetyd -b)")
+
+def alsa_ctrl_line(name):
+    m = re.search(rf"Simple mixer control '{re.escape(name)}',0.*?(?=Simple mixer control |\Z)", alsa_out, re.S)
+    if not m:
+        return None
+    lines = [ln.strip() for ln in m.group(0).splitlines() if ln.strip().startswith("Mono:")]
+    return lines[0] if lines else None
+
+if alsa_out.strip():
+    for sensor in ("Left VSENSE", "Left ISENSE", "Right VSENSE", "Right ISENSE"):
+        val = alsa_ctrl_line(sensor)
+        ok = val is not None and "[on]" in val
+        row("OK" if ok else "FAIL", f"ALSA {sensor}", val or "not found")
+    for amp in ("Left Amp Gain", "Right Amp Gain"):
+        val = alsa_ctrl_line(amp)
+        row("OK" if val else "WARN", f"ALSA {amp}", val or "not found")
+else:
+    row("WARN", "ALSA AppleJ313 controls", "unable to read amixer -c AppleJ313")
+
+print("Live DSP Guardrails:")
+if not enh_id or not params:
+    row("WARN", "Enhanced DSP node", "not active (currently using stock or uninstalled)")
+else:
+    def num(k, default=None):
+        v = params.get(k, default)
+        return float(v) if v is not None else None
+
+    fhp = num("bassex:final_hp")
+    row("OK" if fhp is not None and fhp >= 200.0 else "FAIL", "bassex:final_hp (>= 200 Hz)", f"{fhp:.1f} Hz" if fhp is not None else "missing")
+
+    al0, cr0, sf1 = num("woofer_bp:al_0"), num("woofer_bp:cr_0"), num("woofer_bp:sf_1")
+    wb_ok = (al0 is not None and al0 <= 0.725 and cr0 is not None and cr0 >= 1.75)
+    row("OK" if wb_ok else "FAIL", "woofer_bp excursion guard", f"sf_1={sf1} Hz, al_0={al0}, cr_0={cr0}")
+
+    th, boost, ovs, lk = num("final_lim:th"), num("final_lim:boost"), num("final_lim:ovs"), num("final_lim:lk")
+    row("OK" if th is not None and th <= 0.90 else "FAIL", "final_lim threshold (<= -0.9)", f"th={th} (lk={lk} ms)")
+    row("OK" if boost == 0.0 else "FAIL", "final_lim gain boost (== 0)", f"boost={boost}")
+    row("OK" if ovs is not None and ovs >= 1.0 else "WARN", "final_lim True Peak ovs (>=1)", f"ovs={ovs}")
+
+    prot, hclip = num("gott:prot"), num("ell:hclip")
+    row("OK" if prot == 1.0 else "WARN", "gott surge protection", f"prot={prot}")
+    row("OK" if hclip == 0.0 else "FAIL", "ell hard clipping (== 0)", f"hclip={hclip}")
+
+    vol_db = num("ell:volume")
+    try:
+        slider_pct = round(float(slider_s) * 100) if slider_s else None
+    except ValueError:
+        slider_pct = None
+    if slider_pct is not None:
+        v_st = "WARN" if slider_pct >= 85 else "OK"
+        note = "near max — avoid sustained long sessions" if slider_pct >= 85 else "comfortable headroom"
+        ell_txt = f", ell={vol_db:.2f} dB" if vol_db is not None and not (slider_pct < 95 and abs(vol_db) < 0.01) else ""
+        row(v_st, "current speaker volume", f"{slider_pct}%{ell_txt} ({note})")
+    elif vol_db is not None:
+        v_st = "WARN" if vol_db > -6.0 else "OK"
+        note = "near max — avoid sustained long sessions" if vol_db > -6.0 else "comfortable headroom"
+        row(v_st, "current ell:volume", f"{vol_db:.2f} dB ({note})")
+
+print("----------------------------------------")
+if fails > 0:
+    print(f"RESULT: {fails} FAIL, {warns} WARN — switch to stock ('j313-audio stock') until resolved.")
+    sys.exit(1)
+elif warns > 0:
+    print(f"RESULT: 0 FAIL, {warns} WARN (note: no software config can guarantee 100% hardware safety).")
+else:
+    print("RESULT: ALL CHECKS OK (note: no software config can guarantee 100% hardware safety).")
+PY
+}
+
 cmd_uninstall() {
     rm -f "$WP_CONF" "$ACTIVE_JSON" "$ACTIVE_NAME_FILE"
     echo "Removed user WirePlumber audio config. Reloading..."
@@ -479,6 +589,7 @@ cmd_uninstall() {
 
 case "${1:-}" in
     status)    cmd_status ;;
+    audit)     cmd_audit ;;
     list)      cmd_list ;;
     preset)    shift; cmd_preset "$@" ;;
     cycle)     shift; cmd_cycle "$@" ;;
