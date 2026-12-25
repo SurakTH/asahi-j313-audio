@@ -73,9 +73,9 @@ DISCLAIMER (USE AT YOUR OWN RISK - NO SAFETY GUARANTEE)
 - No hardware safety guarantee is offered. Speaker condition varies per
   unit (age, surround wear, prior stress, environment).
 - Although conservative DSP guardrails are kept (final_hp=200 Hz,
-  convolver gain=1.0, max volume=0 dB, -1.0 dBFS limiter, untouched
-  speakersafetyd), higher average RMS loudness makes speakers work
-  harder at a given volume slider position.
+  convolver gain=1.0, max volume=-2.0 dB, -1.0 dBTP True Peak limiter,
+  untouched speakersafetyd), higher average RMS loudness makes speakers
+  work harder at a given volume slider position.
 - Please start testing at LOW volume (30-40%) and stop immediately
   (switch back to stock or run ./uninstall.sh) if you hear any rattling,
   buzzing, or distortion.

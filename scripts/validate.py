@@ -39,7 +39,7 @@ def main():
         check(gain <= 1.0, f"{conv_name} gain ({gain}) exceeds stock 1.0 ceiling")
 
     for vol in fg.get("capture.volumes", []):
-        check(vol.get("max", 0.0) <= 0.0, f"capture.volumes max ({vol.get('max')}) exceeds 0.0 dB ceiling")
+        check(vol.get("max", 0.0) <= -2.0, f"capture.volumes max ({vol.get('max')}) exceeds -2.0 dB safety ceiling")
 
     wb = nodes_by_name["woofer_bp"]["control"]
     check(wb.get("al_0", 1.0) <= 0.725, f"woofer_bp al_0 ({wb.get('al_0')}) looser than stock 0.725")

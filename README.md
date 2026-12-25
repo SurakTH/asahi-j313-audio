@@ -10,7 +10,7 @@ macOS-inspired, zero-restart PipeWire/WirePlumber speaker DSP presets and live t
 > - **MacBook Air 13" M1 (`apple,j313`) ONLY.** Never use these profiles on other Apple Silicon Macs (`j293`, `j314`, `j316`, `j413`, etc.) — `install.sh` enforces a device-tree check for `apple,j313` and requires `speakersafetyd` to be active.
 > - **Personal tuning, no warranty:** These presets were tuned by ear primarily for the author's own laptop and listening preferences. **No hardware safety guarantee is offered.**
 > - **Mind your own hardware condition:** Every M1 MacBook Air's speakers age and wear differently (surround fatigue, dust, prior mechanical/thermal stress, room acoustics).
-> - **Higher average RMS loudness:** Although conservative DSP guardrails are kept in place (documented below with verifiable numbers), 4-band upward dynamics (`gott_compressor_stereo`) and a steeper `-36..0 dB` slider curve raise average speaker workload at a given slider percentage.
+> - **Higher average RMS loudness:** Although conservative DSP guardrails are kept in place (documented below with verifiable numbers), 4-band upward dynamics (`gott_compressor_stereo`) and a steeper `-36..-2 dB` slider curve raise average speaker workload at a given slider percentage.
 > - **Start at low volume (`30–40%`)** when first testing. If you hear any rattling, buzzing, or distortion on your unit, lower the volume immediately and switch back to stock `MacBook Air J313 Speakers` or run `./uninstall.sh`.
 
 ---
@@ -34,9 +34,9 @@ Stock `asahi-audio` on the M1 MacBook Air (`j313`) intentionally targets a conse
 
 | Preset | Character | Best For |
 | :--- | :--- | :--- |
-| **`macos`** *(default)* | Balanced 4-band parallel dynamics (`52%` dry/wet), upfront vocals, wide M/S stage, surgical `6.2 kHz` de-harsh, silky `11.5–12 kHz` air | Everyday all-rounder (music, YouTube, web) |
+| **`macos`** *(default)* | Crystal-clear 4-band parallel dynamics (`52%`), clean `375 Hz` de-mud, `3.6 kHz` vocal clarity, wide M/S stage, surgical `6.8 kHz` anti-sibilance, open `9.5 kHz` air | Everyday all-rounder (music, YouTube, web) |
 | **`bass`** | Deeper psychoacoustic bass harmonics (`200 Hz` HPF preserved) & wider stereo | EDM, hip-hop, pop, action movies |
-| **`vocal`** | Extra-forward, crisp centered speech with reduced lower-mid mud | Podcasts, lectures, YouTube commentary, calls |
+| **`vocal`** | Ultra-clean centered speech (`360 Hz` de-mud, `3.4 kHz` crisp articulation, narrow stage, light bass) | Podcasts, lectures, YouTube commentary, calls |
 | **`night`** | Tighter 75% dynamic leveling, clear dialogue, tamed bass & sudden loud peaks | Late-night movies & YouTube at 25–35% volume |
 
 - **1-Click Fallback & Auto Headphone Switching**: Stock `MacBook Air J313 Speakers` remains selectable right next to `Enhanced` in GNOME/KDE sound menus, and headphones/Bluetooth auto-switch without any speaker DSP (`priority.session: 900` vs. Headphones `1009`).
@@ -49,9 +49,9 @@ Stock `asahi-audio` on the M1 MacBook Air (`j313`) intentionally targets a conse
 ```mermaid
 flowchart LR
     Apps["Apps"] --> GOTT["1. gott_compressor_stereo\n4-Band Parallel Dynamics (<200 / 200-850 / 850-4250 / >4250 Hz)"]
-    GOTT --> EQ["2. para_equalizer_x16_ms\nM/S EQ, Mono Bass <220Hz, 6.2kHz De-Harsh, Air"]
+    GOTT --> EQ["2. para_equalizer_x16_ms\nM/S EQ, Mono Bass <220Hz, 375Hz De-Mud, 6.8kHz De-Sibilance, Air"]
     EQ --> Bass["3. bassex (bankstown)\nPsychoacoustic Bass + 200Hz HPF"]
-    Bass --> Vol["4. loud_comp_mono (L/R)\nISO 226-2023 Volume (-36..0 dB)"]
+    Bass --> Vol["4. loud_comp_mono (L/R)\nISO 226-2023 Volume (-36..-2 dB)"]
     Vol --> Conv["5. convL / convR\nSystem /usr/share/asahi-audio/j313/*.wav (gain=1.0)"]
     Conv --> BP["6. woofer_bp\n<220 Hz Excursion Guard (al_0=0.65, cr_0=2.5)"]
     BP --> Lim["7. final_lim\nLookahead True Peak -1.0 dBTP (ovs=2, boost=0)"]
@@ -69,10 +69,10 @@ Rather than promising safety blindly, here are the exact engineering guardrails 
 | **Thermal protection (`speakersafetyd`)** | Hardware V/I sense (`1.08 W` / `120°C` coil limit, ducks amp down to `-11.79 dB`) | **Untouched & required** | Runs below PipeWire at ALSA/hardware layer |
 | **Sub-200 Hz excursion HPF (`bassex:final_hp`)** | `200.0 Hz` | **`200.0 Hz` strictly enforced** (checked by CI) | Placed *downstream* of GOTT and EQ so no sub-200 Hz boost leaks past |
 | **FIR Convolver gain (`convL`/`convR`)** | `1.0` | **`1.0`** | Uses system `/usr/share/asahi-audio/j313/{44,48,96,192}.wav` directly |
-| **Max volume ceiling (`capture.volumes`)** | `0.0 dB` (range `-47.5..0.0 dB`) | **`0.0 dB`** (range `-36.0..0.0 dB`) | Comfortable listening around 45–65% slider; identical `0.0 dB` ceiling at 100% |
+| **Max volume ceiling (`capture.volumes`)** | `0.0 dB` (range `-47.5..0.0 dB`) | **`-2.0 dB`** (range `-36.0..-2.0 dB`) | Comfortable listening around 50–65% slider; **-2.0 dB lower ceiling** (~37% less max power at 100% vs. stock `0.0 dB`) |
 | **Low-freq excursion guard (`woofer_bp`)** | `<200 Hz`, `al_0 = 0.725`, `cr_0 = 1.75` | **`<220 Hz`, `al_0 = 0.65`, `cr_0 = 2.5`** | Tighter low-band threshold & ratio than stock |
 | **Final peak limiter (`final_lim`)** | Soft `15:1` compressor at `0.0 dBFS` | **True `5 ms` lookahead True Peak brickwall at `-1.0 dBTP` (`th = 0.891`, `ovs = 2`, `boost = 0`)** | Hard-caps both sample & inter-sample DAC peaks below stock `0 dBFS` to reduce digital/DAC clipping |
-| **What increases workload?** | Lower RMS average | **Higher average RMS loudness** (via 4-band GOTT upward lift + `-36..0 dB` curve) | Speakers carry higher average energy at a given slider %; `speakersafetyd` will duck amp gain if sustained coil temperature rises |
+| **What increases workload?** | Lower RMS average | **Higher average RMS loudness** (via 4-band GOTT upward lift + `-36..-2 dB` curve) | Speakers carry higher average energy at a given slider %; `speakersafetyd` will duck amp gain if sustained coil temperature rises |
 
 ### Inspect & Verify Live Parameters Yourself
 
